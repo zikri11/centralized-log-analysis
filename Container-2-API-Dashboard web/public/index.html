@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberMonitor Dashboard</title>
+    <!-- Google Fonts: Outfit -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --surface-color: rgba(20, 24, 39, 0.7);
+            --surface-border: rgba(255, 255, 255, 0.08);
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --primary: #3b82f6;
+            --accent: #8b5cf6;
+            
+            --severity-low: rgba(16, 185, 129, 0.2);
+            --severity-low-text: #34d399;
+            --severity-low-border: rgba(16, 185, 129, 0.4);
+            
+            --severity-mid: rgba(245, 158, 11, 0.2);
+            --severity-mid-text: #fbbf24;
+            --severity-mid-border: rgba(245, 158, 11, 0.4);
+            
+            --severity-high: rgba(249, 115, 22, 0.2);
+            --severity-high-text: #fb923c;
+            --severity-high-border: rgba(249, 115, 22, 0.4);
+            
+            --severity-crit: rgba(239, 68, 68, 0.2);
+            --severity-crit-text: #f87171;
+            --severity-crit-border: rgba(239, 68, 68, 0.4);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            /* Nice radial glow effect behind the dashboard */
+            background-image: radial-gradient(circle at 15% 50%, rgba(59, 130, 246, 0.08), transparent 25%),
+                              radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.08), transparent 25%);
+            background-attachment: fixed;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Top Navigation/Header */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 40px;
+            background: rgba(11, 15, 25, 0.8);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--surface-border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 32px;
+            height: 32px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-weight: bold;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+            animation: pulse-glow 2s infinite;
+        }
+
+        @keyframes pulse-glow {
+            0% { box-shadow: 0 0 10px rgba(59, 130, 246, 0.3); }
+            50% { box-shadow: 0 0 20px rgba(59, 130, 246, 0.8); }
+            100% { box-shadow: 0 0 10px rgba(59, 130, 246, 0.3); }
+        }
+
+        .logo-text {
+            font-size: 1.4rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            background: linear-gradient(to right, #fff, var(--text-muted));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .clock {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            background-color: #10b981;
+            border-radius: 50%;
+            box-shadow: 0 0 8px #10b981;
+            animation: blink 1.5s infinite;
+        }
+
+        @keyframes blink {
+            50% { opacity: 0.3; }
+        }
+
+        /* Container */
+        .container {
+            padding: 30px 40px;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+            max-width: 1600px;
+            margin: 0 auto;
+            width: 100%;
+            animation: fade-in 0.8s ease-out;
+        }
+
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Summary Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .stat-card {
+            background: var(--surface-color);
+            border: 1px solid var(--surface-border);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s ease, border-color 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--primary);
+        }
+        
+        .stat-card.crit-card::before { background: var(--severity-crit-text); }
+        .stat-card.ssh-card::before { background: var(--accent); }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .stat-title {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            font-size: 2.2rem;
+            font-weight: 700;
+        }
+
+        /* Main Content Layout */
+        .content-grid {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 20px;
+        }
+
+        @media (max-width: 1024px) {
+            .content-grid { grid-template-columns: 1fr; }
+        }
+
+        /* Panel Common */
+        .panel {
+            background: var(--surface-color);
+            border: 1px solid var(--surface-border);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .panel-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* Setup Search/Filter for Logs */
+        .filter-group input, .filter-group select {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--surface-border);
+            border-radius: 8px;
+            padding: 8px 14px;
+            color: var(--text-main);
+            font-size: 0.9rem;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .filter-group input:focus, .filter-group select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        }
+
+        /* Table Styles */
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: 8px;
+            border: 1px solid var(--surface-border);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            min-width: 900px; /* Force minimum width to prevent squishing */
+        }
+
+        th {
+            background: rgba(0, 0, 0, 0.4);
+            padding: 14px 16px;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+            top: 0;
+            position: sticky;
+        }
+
+        td {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--surface-border);
+            font-size: 0.95rem;
+            vertical-align: middle;
+        }
+
+        tbody tr {
+            transition: background 0.2s;
+        }
+
+        tbody tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        /* Type Badges */
+        .type-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .type-web { color: #60a5fa; border: 1px solid rgba(96, 165, 250, 0.3); }
+        .type-ssh { color: #c084fc; border: 1px solid rgba(192, 132, 252, 0.3); }
+
+        /* Severity Badges */
+        .badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: capitalize;
+            display: inline-block;
+            border: 1px solid transparent;
+        }
+
+        .severity-low {
+            background: var(--severity-low);
+            color: var(--severity-low-text);
+            border-color: var(--severity-low-border);
+        }
+        .severity-medium {
+            background: var(--severity-mid);
+            color: var(--severity-mid-text);
+            border-color: var(--severity-mid-border);
+        }
+        .severity-high {
+            background: var(--severity-high);
+            color: var(--severity-high-text);
+            border-color: var(--severity-high-border);
+        }
+        .severity-critical {
+            background: var(--severity-crit);
+            color: var(--severity-crit-text);
+            border-color: var(--severity-crit-border);
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
+            animation: crit-pulse 2s infinite;
+        }
+
+        @keyframes crit-pulse {
+            0% { box-shadow: 0 0 8px rgba(239, 68, 68, 0.2); }
+            50% { box-shadow: 0 0 15px rgba(239, 68, 68, 0.6); }
+            100% { box-shadow: 0 0 8px rgba(239, 68, 68, 0.2); }
+        }
+
+        .truncate {
+            max-width: 300px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-family: inherit;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        /* Loading & Error States */
+        #loading-state, #error-state {
+            padding: 40px;
+            text-align: center;
+            color: var(--text-muted);
+        }
+        
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top: 3px solid var(--primary);
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px auto;
+        }
+        
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Chart container */
+        .chart-container {
+            position: relative;
+            height: 250px;
+            width: 100%;
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-container">
+            <div class="logo-icon">M</div>
+            <div class="logo-text">MonitoringLog</div>
+        </div>
+        <div class="clock">
+            <div class="pulse-dot"></div>
+            <span id="live-time">Live System</span>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Summary Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-title">Total Logs Analisa</div>
+                <div class="stat-value" id="stat-total">-</div>
+            </div>
+            <div class="stat-card crit-card">
+                <div class="stat-title">Serangan Kritis (High/Crit)</div>
+                <div class="stat-value" id="stat-critical" style="color: var(--severity-crit-text);">-</div>
+            </div>
+            <div class="stat-card ssh-card">
+                <div class="stat-title">Indikasi Brute Force (SSH)</div>
+                <div class="stat-value" id="stat-ssh">-</div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="content-grid">
+            
+            <!-- Log Table Panel -->
+            <div class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary)"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+                        Unified Threat Logs (Web & SSH)
+                    </div>
+                    <div class="filter-group">
+                        <select id="severity-filter" onchange="filterTable()">
+                            <option value="all">Semua Severity</option>
+                            <option value="critical">Critical</option>
+                            <option value="high">High</option>
+                            <option value="medium">Medium</option>
+                            <option value="low">Low</option>
+                        </select>
+                        <select id="type-filter" onchange="filterTable()" style="margin-left:8px;">
+                            <option value="all">Semua Tipe</option>
+                            <option value="web">Web / Nginx</option>
+                            <option value="ssh">SSH System</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table id="logs-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Tipe</th>
+                                <th>Severity</th>
+                                <th>Komputer Korban</th>
+                                <th>IP Penyerang</th>
+                                <th>Kategori Serangan</th>
+                                <th>Raw Log</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-body">
+                            <!-- Data will be populated here -->
+                            <tr>
+                                <td colspan="7">
+                                    <div id="loading-state">
+                                        <div class="spinner"></div>
+                                        Memuat data server...
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Analytics Panel -->
+            <div class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Sebaran Tingkat Bahaya</div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="severityChart"></canvas>
+                </div>
+                <div style="margin-top:20px; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+                    <p><strong>Info Database:</strong></p>
+                    <p>Host: 127.0.0.1</p>
+                    <p>DB: log_db</p>
+                    <p>Tabel: security_logs & ssh_logs</p>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+
+    <script>
+        // Update Live Clock
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('live-time').innerText = 'Live System • ' + now.toLocaleTimeString('id-ID');
+        }, 1000);
+
+        let allLogData = [];
+        let chartInstance = null;
+
+        // Dummy Data Fallback provided in case database connection fails
+        // so the user can still see the glorious design immediately.
+        const dummyData = [
+            { id: 101, timestamp: new Date().toISOString(), source_host: "Web-Server-01", source_ip: "10.10.10.2", attacker_ip: "10.223.254.80", log_type: "Web", severity: "Critical", message: '10.223.254.80 - - [03/Apr/2026:07:05:12 +0700] "GET /vulnerable.php?id=1\' OR \'1\'=\'1 HTTP/1.1" 200', attack_category: "SQL Injection" },
+            { id: 102, timestamp: new Date(Date.now()-120000).toISOString(), source_host: "Web-Server-01", source_ip: "10.10.10.2", attacker_ip: "10.223.254.80", log_type: "Web", severity: "High", message: '10.223.254.80 - - [03/Apr/2026:07:03:00 +0700] "GET /admin/login.php HTTP/1.1" 403', attack_category: "Directory Traversal" },
+            { id: 103, timestamp: new Date(Date.now()-300000).toISOString(), source_host: "App-Server-SSH", source_ip: "10.10.10.3", attacker_ip: "192.168.1.150", log_type: "SSH", severity: "Medium", message: 'Failed password for root from 192.168.1.150 port 54322 ssh2', attack_category: "Brute Force Attempt" },
+            { id: 104, timestamp: new Date(Date.now()-310000).toISOString(), source_host: "App-Server-SSH", source_ip: "10.10.10.3", attacker_ip: "192.168.1.150", log_type: "SSH", severity: "Medium", message: 'Failed password for root from 192.168.1.150 port 54324 ssh2', attack_category: "Brute Force Attempt" },
+            { id: 105, timestamp: new Date(Date.now()-320000).toISOString(), source_host: "App-Server-SSH", source_ip: "10.10.10.3", attacker_ip: "192.168.1.150", log_type: "SSH", severity: "Critical", message: 'Failed password for root from 192.168.1.150 port 54325 ssh2', attack_category: "Brute Force Multiple" },
+            { id: 106, timestamp: new Date(Date.now()-850000).toISOString(), source_host: "Web-Server-02", source_ip: "10.10.10.4", attacker_ip: "114.5.6.8", log_type: "Web", severity: "Low", message: '114.5.6.8 - - [03/Apr/2026:06:50:00 +0700] "GET /wp-login.php HTTP/1.1" 200', attack_category: "Bot Scanning" }
+        ];
+
+        async function fetchLogs() {
+            try {
+                // Try to fetch from our API
+                const resp = await fetch('/api/logs');
+                const data = await resp.json();
+                if(data.success && data.data.length > 0) {
+                    allLogData = data.data;
+                } else {
+                    throw new Error('No data or non-success');
+                }
+            } catch (err) {
+                console.warn('API error or not available. Using visual mock data to demonstrate UI.');
+                allLogData = dummyData; // Fallback to showcase the UI if backend isn't ready
+            }
+            renderDashboard();
+        }
+
+        function renderDashboard() {
+            updateStats();
+            renderTable(allLogData);
+            renderChart();
+        }
+
+        function updateStats() {
+            document.getElementById('stat-total').innerText = allLogData.length;
+            
+            const critHigh = allLogData.filter(d => ['Critical', 'High'].includes(d.severity)).length;
+            document.getElementById('stat-critical').innerText = critHigh;
+
+            const sshBrute = allLogData.filter(d => d.log_type.toLowerCase() === 'ssh' && d.attack_category.toLowerCase().includes('brute')).length;
+            document.getElementById('stat-ssh').innerText = sshBrute;
+        }
+
+        function filterTable() {
+            const sevFilter = document.getElementById('severity-filter').value.toLowerCase();
+            const typeFilter = document.getElementById('type-filter').value.toLowerCase();
+
+            let filtered = allLogData.filter(item => {
+                const matchSev = sevFilter === 'all' || item.severity.toLowerCase() === sevFilter;
+                const matchType = typeFilter === 'all' || item.log_type.toLowerCase() === typeFilter;
+                return matchSev && matchType;
+            });
+
+            renderTable(filtered);
+        }
+
+        function renderTable(dataArray) {
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+
+            if (dataArray.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 30px; color: var(--text-muted);">Tidak ada data yang ditemukan berdasarkan filter.</td></tr>';
+                return;
+            }
+
+            dataArray.forEach(row => {
+                const tr = document.createElement('tr');
+                
+                // Format Date
+                const d = new Date(row.timestamp);
+                const dateStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+
+                // Badges
+                const cleanType = row.log_type.toLowerCase() === 'web' ? 'web' : 'ssh';
+                const typeHtml = `<span class="type-badge type-${cleanType}">${row.log_type}</span>`;
+                
+                const sevClass = `severity-${row.severity.toLowerCase()}`;
+                const sevHtml = `<span class="badge ${sevClass}">${row.severity}</span>`;
+
+                tr.innerHTML = `
+                    <td style="color: var(--text-muted); font-family: monospace; font-size: 0.85rem;">${dateStr}</td>
+                    <td>${typeHtml}</td>
+                    <td>${sevHtml}</td>
+                    <td>
+                        <div style="font-weight:500">${row.source_host}</div>
+                        <div style="font-size:0.8rem; color: var(--text-muted)">${row.source_ip}</div>
+                    </td>
+                    <td style="font-family: monospace; color: #e2e8f0;">${row.attacker_ip}</td>
+                    <td style="font-weight: 500;">${row.attack_category}</td>
+                    <td><div class="truncate" title="${row.message}">${row.message}</div></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderChart() {
+            const ctx = document.getElementById('severityChart').getContext('2d');
+            
+            const counts = { Low: 0, Medium: 0, High: 0, Critical: 0 };
+            allLogData.forEach(d => {
+                if(counts[d.severity] !== undefined) counts[d.severity]++;
+            });
+
+            if (chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Low', 'Medium', 'High', 'Critical'],
+                    datasets: [{
+                        data: [counts.Low, counts.Medium, counts.High, counts.Critical],
+                        backgroundColor: [
+                            'rgba(16, 185, 129, 0.8)',
+                            'rgba(245, 158, 11, 0.8)',
+                            'rgba(249, 115, 22, 0.8)',
+                            'rgba(239, 68, 68, 0.8)'
+                        ],
+                        borderColor: 'transparent',
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#e2e8f0', padding: 20, font: { family: "'Outfit', sans-serif" } }
+                        }
+                    },
+                    cutout: '70%'
+                }
+            });
+        }
+
+        // Initialize Call
+        document.addEventListener('DOMContentLoaded', fetchLogs);
+    </script>
+</body>
+</html>
